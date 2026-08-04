@@ -10,10 +10,10 @@ RUN apk update && \
 
 WORKDIR /opt/kafka/libs
 
-# 2. Patch Jackson Core & Databind (2.21.2 -> 2.21.4)
+# 2. Patch Jackson Core & Databind (2.21.2 -> 2.22.1)
 RUN rm -f jackson-core-*.jar jackson-databind-*.jar && \
-    curl -fsSL -O https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-core/2.21.4/jackson-core-2.21.4.jar && \
-    curl -fsSL -O https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.21.4/jackson-databind-2.21.4.jar
+    curl -fsSL -O https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-core/2.22.1/jackson-core-2.22.1.jar && \
+    curl -fsSL -O https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.22.1/jackson-databind-2.22.1.jar
 
 # 3. Patch Jetty Security (12.0.34 -> 12.0.36)
 RUN rm -f jetty-security-*.jar && \
