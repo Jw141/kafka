@@ -1,21 +1,29 @@
-name: Build, Scan, and Patch Kafka Image
+name: Build and Secure Kafka Ecosystem
 
 on:
   push:
-    branches:
-      - main
-  workflow_dispatch: # Allows manual trigger from GitHub UI
+    branches: [ "main" ]
+  workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}/jw141/kafka
 
 jobs:
-  build-scan-and-push:
+  build-and-scan:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      security-events: write # Required to upload scan results to GitHub Security tab
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image_identifier: kafka
+            image_name: jw141/kafka
+            dockerfile: Dockerfile
+            prod_tag: 4.3.1-secure-1
 
     steps:
       - name: Checkout repository
@@ -24,33 +32,51 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Log in to GitHub Container Registry
+      - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build Docker image locally (for scanning)
+      - name: Build and Load Image
         uses: docker/build-push-action@v5
         with:
           context: .
-          load: true
-          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:4.3.1-secure-1
+          file: ${{ matrix.dockerfile }}
+          load: true # Loads image into the runner daemon so Trivy can inspect it
+          tags: ${{ env.REGISTRY }}/${{ matrix.image_name }}:temp
 
-      - name: Scan Docker image with Trivy (Critical & High CVEs)
+      - name: Run Trivy (Table output for job logs)
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:4.3.1-secure-1
+          image-ref: ${{ env.REGISTRY }}/${{ matrix.image_name }}:temp
           format: 'table'
           severity: 'CRITICAL,HIGH'
-          ignore-unfixed: true
-          exit-code: '0' # Set to '1' if you want the build to FAIL if unfixed CRITICAL/HIGH CVEs remain
+          exit-code: '0' # Don't fail the job here so SARIF can be generated next
 
-      - name: Build and Push Docker image to Registry
+      - name: Run Trivy (SARIF for GitHub Security tab)
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ env.REGISTRY }}/${{ matrix.image_name }}:temp
+          format: 'sarif'
+          output: 'trivy-results-${{ matrix.image_identifier }}.sarif'
+          severity: 'CRITICAL,HIGH'
+          exit-code: '1' # Fails the step if CRITICAL or HIGH CVEs exist
+
+      - name: Upload Trivy results to GitHub Security
+        uses: github/codeql-action/upload-sarif@v3
+        if: always() # Upload results even if the scanning step failed
+        with:
+          sarif_file: 'trivy-results-${{ matrix.image_identifier }}.sarif'
+
+      - name: Final Build and Push
+        if: success() # Only push to GHCR if the security scan passed
         uses: docker/build-push-action@v5
         with:
           context: .
+          file: ${{ matrix.dockerfile }}
           push: true
           tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:4.3.1-secure-1
+            ${{ env.REGISTRY }}/${{ matrix.image_name }}:${{ matrix.prod_tag }}
+            ${{ env.REGISTRY }}/${{ matrix.image_name }}:${{ github.sha }}
