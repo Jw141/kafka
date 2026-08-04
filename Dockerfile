@@ -1,33 +1,30 @@
 FROM apache/kafka:4.3.1
 
-# Switch to root to update OS packages and replace JAR libraries
 USER root
 
-# 1. Update system OS packages
+# 1. Update OS packages and install curl
 RUN apk update && \
     apk upgrade --no-cache && \
     apk add --no-cache curl && \
     rm -rf /var/cache/apk/*
 
-# 2. Navigate to Kafka's library directory
 WORKDIR /opt/kafka/libs
 
-# 3. Patch Jackson Core & Jackson Databind (Upgrade from 2.21.2 -> 2.21.4)
-RUN rm -f jackson-core-2.21.2.jar jackson-databind-2.21.2.jar && \
-    curl -sO https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-core/2.21.4/jackson-core-2.21.4.jar && \
-    curl -sO https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.21.4/jackson-databind-2.21.4.jar
+# 2. Patch Jackson Core & Databind (2.21.2 -> 2.21.4)
+RUN rm -f jackson-core-*.jar jackson-databind-*.jar && \
+    curl -fsSL -O https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-core/2.21.4/jackson-core-2.21.4.jar && \
+    curl -fsSL -O https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.21.4/jackson-databind-2.21.4.jar
 
-# 4. Patch Jetty Security (Upgrade from 12.0.34 -> 12.0.36)
-RUN rm -f jetty-security-12.0.34.jar && \
-    curl -sO https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-security/12.0.36/jetty-security-12.0.36.jar
+# 3. Patch Jetty Security ONLY (12.0.34 -> 12.0.36)
+RUN rm -f jetty-security-*.jar && \
+    curl -fsSL -O https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-security/12.0.36/jetty-security-12.0.36.jar
 
-# 5. Patch JLine (Upgrade from 3.30.4 -> 4.2.1)
-RUN rm -f jline-3.30.4.jar jline-*-3.30.4.jar && \
-    curl -sO https://repo1.maven.org/maven2/org/jline/jline/4.2.1/jline-4.2.1.jar
+# 4. Patch JLine (3.30.4 -> 3.30.14)
+RUN rm -f jline-*.jar && \
+    curl -fsSL -O https://repo1.maven.org/maven2/org/jline/jline/3.30.14/jline-3.30.14.jar
 
-# 6. Clean up curl to keep the image minimal
+# 5. Clean up build tools
 RUN apk del curl
 
-# Return working directory and default non-root user
 WORKDIR /opt/kafka
 USER 1000
