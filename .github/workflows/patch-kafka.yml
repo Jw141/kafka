@@ -47,37 +47,43 @@ jobs:
           load: true # Loads image into the runner daemon so Trivy can inspect it
           tags: ${{ env.REGISTRY }}/${{ matrix.image_name }}:temp
 
-      - name: Run Trivy (Table output for job logs)
+      # 1. QUALITY GATE: Fails the build ONLY if fixable HIGH or CRITICAL vulnerabilities exist
+      - name: Run Trivy (Security Gate)
         uses: aquasecurity/trivy-action@master
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} # Prevents GitHub API rate-limiting errors
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           image-ref: ${{ env.REGISTRY }}/${{ matrix.image_name }}:temp
           format: 'table'
           severity: 'CRITICAL,HIGH'
-          ignore-unfixed: true # Ignores CVEs that have no available fix yet
-          exit-code: '0'
+          ignore-unfixed: true
+          exit-code: '1' # Fails build if High/Critical vulnerabilities are found
 
-      - name: Run Trivy (SARIF for GitHub Security tab)
+      # 2. SARIF GENERATION: Generates security report strictly for HIGH/CRITICAL without failing build
+      - name: Run Trivy (SARIF Report)
+        if: always() # Generates report even if step 1 failed
         uses: aquasecurity/trivy-action@master
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} # Prevents GitHub API rate-limiting errors
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           image-ref: ${{ env.REGISTRY }}/${{ matrix.image_name }}:temp
           format: 'sarif'
           output: 'trivy-results-${{ matrix.image_identifier }}.sarif'
           severity: 'CRITICAL,HIGH'
-          ignore-unfixed: true # FIXED: Prevents pipeline failure on unfixable CVEs
-          exit-code: '1' # Fails ONLY if FIXABLE Critical/High CVEs remain
+          limit-severities-for-sarif: true # Forces SARIF to honor severity filters
+          ignore-unfixed: true
+          exit-code: '0' # Prevents SARIF step from overriding the build outcome
 
+      # 3. SECURITY TAB UPLOAD: Uploads findings to GitHub Code Scanning
       - name: Upload Trivy results to GitHub Security
         uses: github/codeql-action/upload-sarif@v3
-        if: always() # Upload results even if the scanning step failed
+        if: always()
         with:
           sarif_file: 'trivy-results-${{ matrix.image_identifier }}.sarif'
 
+      # 4. PUBLISH: Pushes image to GHCR if Security Gate passed
       - name: Final Build and Push
-        if: success() # Only push to GHCR if the security scan passed
+        if: success()
         uses: docker/build-push-action@v5
         with:
           context: .
