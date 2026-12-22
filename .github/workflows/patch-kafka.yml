@@ -23,7 +23,7 @@ jobs:
           - image_identifier: kafka
             image_name: jw141/kafka
             dockerfile: Dockerfile
-            prod_tag: 4.3.1-secure-1
+            prod_tag: 4.3.1-secure-2
 
     steps:
       - name: Checkout repository
